@@ -14,6 +14,7 @@ import {sparkPaymenWrapper} from '../../../../../functions/spark/payments';
 import StoreErrorPage from '../components/errorScreen';
 import {useActiveCustodyAccount} from '../../../../../../context-store/activeAccount';
 import {useTranslation} from 'react-i18next';
+import {decode} from 'bolt11';
 
 export default function ConfirmSMSPayment(props) {
   const navigate = useNavigation();
@@ -82,20 +83,25 @@ export default function ConfirmSMSPayment(props) {
 
         if (!data.payreq || !data.orderId) throw new Error(data.reason);
 
+        const decodedInvoice = decode(data.payreq);
+
         const fee = await sparkPaymenWrapper({
           getFee: true,
           address: data.payreq,
           paymentType: 'lightning',
-          amountSats: price,
+          amountSats: decodedInvoice.satoshis,
           masterInfoObject,
           sparkInformation,
           userBalance: sparkInformation.balance,
           mnemonic: currentWalletMnemoinc,
         });
         if (!fee.didWork) throw new Error(fee.error);
-        if (sparkInformation.balance < fee.supportFee + fee.fee) {
+        if (
+          sparkInformation.balance <
+          decodedInvoice.satoshis + fee.supportFee + fee.fee
+        ) {
           throw new Error(
-            t('errormessages.insufficientBalance', {planType: 'SMS'}),
+            t('errormessages.insufficientBalanceError', {planType: 'SMS'}),
           );
         }
         setInvoiceInformation({
@@ -103,6 +109,7 @@ export default function ConfirmSMSPayment(props) {
           supportFee: fee.supportFee,
           payreq: data.payreq,
           orderId: data.orderId,
+          amountSat: decodedInvoice.satoshis,
         });
       } catch (err) {
         console.log('Error fetching invoice:', err);
@@ -141,7 +148,7 @@ export default function ConfirmSMSPayment(props) {
               textAlign: 'center',
             }}
             frontText={t('apps.sms4sats.confirmationSlideUp.price')}
-            balance={price}
+            balance={invoiceInformation.amountSat}
           />
           <FormattedSatText
             neverHideBalance={true}
